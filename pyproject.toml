@@ -6,11 +6,16 @@ readme = "README.md"
 authors = [
     { name = "xxgj", email = "xxgj@outlook.com" }
 ]
-requires-python = ">=3.15"
+requires-python = ">=3.10"
 dependencies = [
     "beancount>=3.2.3",
     "beangulp>=0.2.0",
     "click>=8.0",
+]
+
+[dependency-groups]
+dev = [
+    "ruff>=0.9",
 ]
 
 [project.scripts]

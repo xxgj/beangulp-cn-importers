@@ -9,7 +9,9 @@ from beangulp_cn_importers.cli import main
 
 FIXTURES = Path(__file__).parent / "fixtures" / "icbc"
 DEBIT_CSV = FIXTURES / "hisdetail_debit.csv"
+CREDIT_CSV = FIXTURES / "hisdetail_credit.csv"
 DEBIT_CARD = "1111****2222"
+CREDIT_CARD = "3333****4444"
 
 
 def load_module(path: Path, name: str):
@@ -34,9 +36,9 @@ class CLIInitTest(unittest.TestCase):
         self.assertIn('details = csvbase.Column("交易详情")', source)
         self.assertIn('amount = NetAmount("记账金额(收入)", "记账金额(支出)")', source)
         self.assertIn("def metadata(", source)
+        self.assertIn("return super().metadata(filepath, lineno, row)", source)
         self.assertIn("def sort(", source)
         self.assertIn("def deduplicate(", source)
-        self.assertIn('"details": row.details,', source)
 
         with tempfile.TemporaryDirectory() as tmp:
             output = Path(tmp) / "import.py"
@@ -59,7 +61,22 @@ class CLIInitTest(unittest.TestCase):
         self.assertIn("class MyICBCCreditImporter(ICBCImporter):", source)
         self.assertIn('date = csvbase.Date("交易日期")', source)
         self.assertNotIn("交易详情", source)
-        self.assertNotIn('"details": row.details,', source)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "import.py"
+            output.write_text(source, encoding="utf-8")
+            module = load_module(output, "generated_icbc_credit_import")
+            importer = module.MyICBCCreditImporter(
+                "Liabilities:Test:ICBC", "CNY", CREDIT_CARD
+            )
+            entries = importer.extract(str(CREDIT_CSV), [])
+            self.assertEqual(len(entries), 3)
+            self.assertNotIn("details", entries[0].meta)
+
+    def test_list_templates(self):
+        result = self.runner.invoke(main, ["list"])
+        self.assertEqual(result.exit_code, 0, msg=result.output)
+        self.assertEqual(result.output.splitlines(), ["icbc-debit", "icbc-credit"])
 
     def test_init_prompts_for_importer(self):
         result = self.runner.invoke(main, ["init"], input="icbc-debit\n")

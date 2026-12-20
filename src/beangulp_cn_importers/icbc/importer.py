@@ -1,5 +1,6 @@
 """Beangulp importer for ICBC online-banking CSV exports (hisdetail*.csv)."""
 
+import re
 from decimal import Decimal
 
 from beangulp.importers import csvbase
@@ -9,16 +10,28 @@ __all__ = [
     "NetAmount",
 ]
 
+_OPTIONAL_META_FIELDS = (
+    "balances",
+    "description",
+    "details",
+    "narration",
+    "payee",
+    "payee_account",
+)
+
 
 class NetAmount(csvbase.Column):
-    def parse(self, income, expense):
-        income = self._to_decimal(income)
-        expense = self._to_decimal(expense)
-        return income - expense
+    def parse(self, income: str | None, expense: str | None) -> Decimal:
+        return self._to_decimal(income) - self._to_decimal(expense)
 
     @staticmethod
-    def _to_decimal(value):
-        return Decimal(value.replace(",", "").strip() or "0")
+    def _to_decimal(value: str | None) -> Decimal:
+        if not value:
+            return Decimal(0)
+        cleaned = value.replace(",", "").strip()
+        if not cleaned or cleaned == "-":
+            return Decimal(0)
+        return Decimal(cleaned)
 
 
 class ICBCImporter(csvbase.Importer):
@@ -26,7 +39,7 @@ class ICBCImporter(csvbase.Importer):
 
     skiplines = 6
 
-    def __init__(self, account: str, currency, card: str) -> None:
+    def __init__(self, account: str, currency: str, card: str) -> None:
         super().__init__(account, currency)
         self.card = card
 
@@ -38,7 +51,8 @@ class ICBCImporter(csvbase.Importer):
                 head = fd.read(1024)
         except OSError:
             return False
-        return "明细查询文件下载" in head and f"卡号: {self.card}" in head
+        card_pattern = rf"卡号\s*[:：]\s*{re.escape(self.card)}(?![0-9*])"
+        return "明细查询文件下载" in head and re.search(card_pattern, head) is not None
 
     def read(self, filepath: str):
         for row in super().read(filepath):
@@ -47,13 +61,10 @@ class ICBCImporter(csvbase.Importer):
 
     def metadata(self, filepath: str, lineno: int, row) -> dict:
         meta = super().metadata(filepath, lineno, row)
-        fields = {
-            "balances": row.balances,
-            "description": row.description,
-            "details": row.details,
-            "narration": row.narration,
-            "payee": row.payee,
-            "payee_account": row.payee_account,
-        }
-        meta.update({k: v.strip() for k, v in fields.items() if v.strip()})
+        for field in _OPTIONAL_META_FIELDS:
+            value = getattr(row, field, None)
+            if isinstance(value, str):
+                stripped = value.strip()
+                if stripped:
+                    meta[field] = stripped
         return meta

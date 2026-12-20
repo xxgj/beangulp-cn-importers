@@ -1,3 +1,4 @@
+import tempfile
 import unittest
 from datetime import date
 from decimal import Decimal
@@ -214,6 +215,38 @@ class ICBCImporterTest(unittest.TestCase):
             entries[0].postings[1].units, data.Amount(Decimal("1234.50"), "CNY")
         )
         self.assertEqual(len(entries[1].postings), 1)
+
+    def test_net_amount_handles_dash_empty_and_none(self):
+        col = NetAmount("收入", "支出")
+        self.assertEqual(col.parse("-", "-"), Decimal(0))
+        self.assertEqual(col.parse("", None), Decimal(0))
+        self.assertEqual(col.parse("1,234.50\t", "-"), Decimal("1234.50"))
+        self.assertEqual(col.parse("-", "99.90\t"), Decimal("-99.90"))
+
+    def test_identify_handles_fullwidth_colon_and_no_prefix_match(self):
+        importer = ICBCDebitImporter(ACCOUNT, CURRENCY, "1111****22")
+        self.assertFalse(importer.identify(str(DEBIT_CSV)))
+
+        with tempfile.NamedTemporaryFile(
+            mode="w", suffix=".csv", encoding="utf-8"
+        ) as tmp:
+            tmp.write("明细查询文件下载\n\n卡号：1111****2222\n")
+            tmp.flush()
+            self.assertTrue(
+                ICBCDebitImporter(ACCOUNT, CURRENCY, DEBIT_CARD).identify(tmp.name)
+            )
+
+    def test_minimal_subclass_without_optional_columns(self):
+        class MinimalICBCImporter(ICBCImporter):
+            date = csvbase.Date("交易日期")
+            amount = NetAmount("记账金额(收入)", "记账金额(支出)")
+            narration = csvbase.Column("交易场所")
+
+        importer = MinimalICBCImporter(ACCOUNT, CURRENCY, DEBIT_CARD)
+        entries = importer.extract(str(DEBIT_CSV), [])
+        self.assertEqual(len(entries), 3)
+        self.assertNotIn("details", entries[0].meta)
+        self.assertNotIn("balances", entries[0].meta)
 
 
 if __name__ == "__main__":

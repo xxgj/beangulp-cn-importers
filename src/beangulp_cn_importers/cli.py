@@ -15,6 +15,13 @@ def main() -> None:
     """CLI tools for beangulp-cn-importers."""
 
 
+@main.command("list")
+def list_templates() -> None:
+    """List available importer templates."""
+    for name in TEMPLATES:
+        click.echo(name)
+
+
 @main.command()
 @click.option(
     "--importer",
