@@ -1,6 +1,6 @@
 [project]
 name = "beangulp-cn-importers"
-version = "0.1.0"
+version = "0.2.0"
 description = "Beangulp importers for Chinese financial institutions"
 readme = "README.md"
 authors = [
